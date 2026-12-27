@@ -206,6 +206,38 @@ _DEFAULT_KEYS_TO_DEIDENTIFY = frozenset(
 )
 
 
+def _deidentify_list(
+    items: list[object],
+    deidentifier: Deidentifier,
+    keys_to_deidentify: frozenset[str],
+    covered: bool,
+) -> None:
+    """
+    title: De-identify the items of a list in place.
+    summary: |-
+      Strings are de-identified only when the list sits under a covered
+      key. Dicts and nested lists are always walked, so covered keys
+      inside them are still handled.
+    parameters:
+      items:
+        type: list[object]
+      deidentifier:
+        type: Deidentifier
+      keys_to_deidentify:
+        type: frozenset[str]
+      covered:
+        type: bool
+    """
+    for index, item in enumerate(items):
+        if isinstance(item, str):
+            if covered:
+                items[index] = deidentifier.deidentify(item)
+        elif isinstance(item, dict):
+            deidentify_patient_record(item, deidentifier, keys_to_deidentify)
+        elif isinstance(item, list):
+            _deidentify_list(item, deidentifier, keys_to_deidentify, covered)
+
+
 def deidentify_patient_record(
     record: dict[str, object],
     deidentifier: Deidentifier,
@@ -240,6 +272,10 @@ def deidentify_patient_record(
     for key, value in record.items():
         if isinstance(value, dict):
             deidentify_patient_record(value, deidentifier, effective_keys)
+        elif isinstance(value, list):
+            _deidentify_list(
+                value, deidentifier, effective_keys, key in effective_keys
+            )
         elif isinstance(value, str) and key in effective_keys:
             record[key] = deidentifier.deidentify(value)
 

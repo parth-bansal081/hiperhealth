@@ -441,3 +441,41 @@ def test_deidentify_patient_record_recursively():
     assert out['nested']['comments'] == '<redacted:Lives at 123 Main St>'
     assert out['nested']['inner']['summary'] == '<redacted:Phone 555-0100>'
     assert out['nested']['inner']['safe_key'] == 'keep me'
+
+
+def test_deidentify_patient_record_handles_lists():
+    """
+    title: Strings and dicts inside lists should be de-identified.
+    """
+
+    class _StubDeidentifier:
+        def deidentify(self, text: str) -> str:
+            """
+            title: Return a visibly redacted version of the input text.
+            parameters:
+              text:
+                type: str
+            returns:
+              type: str
+            """
+            return f'<redacted:{text}>'
+
+    record = {
+        'previous_tests': ['MRI for John Doe', ['nested list entry']],
+        'other_list': ['keep me'],
+        'notes': [{'comments': 'Phone 555-0100', 'age': 40}],
+        'numbers': [1, 2, 3],
+    }
+
+    out = deid_mod.deidentify_patient_record(record, _StubDeidentifier())
+
+    assert out is record
+    assert out['previous_tests'] == [
+        '<redacted:MRI for John Doe>',
+        ['<redacted:nested list entry>'],
+    ]
+    assert out['other_list'] == ['keep me']
+    assert out['notes'] == [
+        {'comments': '<redacted:Phone 555-0100>', 'age': 40}
+    ]
+    assert out['numbers'] == [1, 2, 3]
